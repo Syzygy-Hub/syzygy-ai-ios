@@ -1,7 +1,10 @@
 name: syzygy-ai-ios
-layer: ai
+type: ai
 platform: ios
-version: 3.0.0
-foundation: ">=3.0.0"
-description: "AI layer contracts for iOS — LLMProvider, AgentProtocol, EmbeddingProvider, RAGProvider, MemoryManager"
-contracts: [LLMProvider, AgentProtocol, EmbeddingProvider, RAGProvider, MemoryManager, NamespacedMemoryManager, ToolCall]
+language: swift
+package_manager: spm
+license: MIT
+version: 3.5.0
+syzygy_foundation: ">=3.5.0"
+description: "AI layer contracts, an OpenAI-compatible provider and an agent loop for iOS — LLMProvider, AgentProtocol, EmbeddingProvider, RAGProvider, MemoryManager"
+contracts: [LLMProvider, AgentProtocol, EmbeddingProvider, RAGProvider, MemoryManager, NamespacedMemoryManager, ToolCall, Agent, OpenAICompatibleProvider]

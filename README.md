@@ -1,4 +1,4 @@
-[![Platform](https://img.shields.io/badge/iOS-16%2B-7F77DD?style=flat)](https://developer.apple.com/ios/) [![Swift](https://img.shields.io/badge/Swift-6.0-1D9E75?logo=swift&logoColor=white&style=flat)](https://swift.org) [![CI](https://img.shields.io/github/actions/workflow/status/Syzygy-Hub/syzygy-ai-ios/ci.yml?label=ci&style=flat)](https://github.com/Syzygy-Hub/syzygy-ai-ios/actions/workflows/ci.yml) [![Version](https://img.shields.io/badge/version-3.0.0-D85A30?style=flat)](https://github.com/Syzygy-Hub/syzygy-ai-ios/releases) [![License](https://img.shields.io/badge/License-MIT-green?style=flat)](LICENSE)
+[![Platform](https://img.shields.io/badge/iOS-16%2B-7F77DD?style=flat)](https://developer.apple.com/ios/) [![Swift](https://img.shields.io/badge/Swift-6.0-1D9E75?logo=swift&logoColor=white&style=flat)](https://swift.org) [![CI](https://img.shields.io/github/actions/workflow/status/Syzygy-Hub/syzygy-ai-ios/ci.yml?label=ci&style=flat)](https://github.com/Syzygy-Hub/syzygy-ai-ios/actions/workflows/ci.yml) [![Version](https://img.shields.io/badge/version-3.5.0-D85A30?style=flat)](https://github.com/Syzygy-Hub/syzygy-ai-ios/releases) [![License](https://img.shields.io/badge/License-MIT-green?style=flat)](LICENSE)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Syzygy-Hub/.github/main/brand/assets/banners/syzygy-banner-dark-1200.png">
@@ -7,129 +7,158 @@
 
 # syzygy-ai-ios
 
-The AI layer of the Syzygy ecosystem — providing LLMProvider, AgentProtocol, EmbeddingProvider, RAGProvider, and MemoryManager contracts for iOS.
-
-> **v3.0.0**
-> Adds tool calling on `LLMRequest`/`LLMResponse`, uses a single `ToolCall` type for tool invocations, moves the retrieval result cap to `RAGOptions.maxResults`, renames the `NamespacedMemoryManager` methods, moves tool schemas/inputs to `JSONObject`, and requires `syzygy-foundation-ios` 3.0.0+. See the CHANGELOG for the full list of breaking changes.
->
-> `RAGChunk.id: String?` is an optional field (nil by default).
-
-> **v1.0.0 — Pure Contracts Only**
-> This release contains protocol and struct definitions only. No concrete implementations are included. Implementations targeting specific LLM backends, vector stores, or memory systems should depend on this package and provide their own conforming types.
-
-> **Breaking Changes in v1.1.0**
->
-> | Symbol | Change |
-> |---|---|
-> | `AIError.rateLimited` | Parameter renamed from `retryAfter: TimeInterval?` (seconds) to `retryAfterMs: Int?` (milliseconds). |
-> | `LLMMessage.Role.toolCall` | Removed. Tool calls use `toolCalls` field on `.assistant` messages; tool results use `toolCallResult` on `.tool` messages. |
-> | `MemoryManager` namespace methods | Moved to separate `NamespacedMemoryManager` protocol. |
-
-## About
-
-syzygy-ai-ios defines the AI contracts that downstream modules implement. It depends only on `syzygy-foundation-ios` and provides the abstraction layer for LLM backends, agent loops, retrieval-augmented generation, memory management, and streaming. No concrete implementations ship here — conforming implementations live in dedicated service modules.
-
-## Role in the Syzygy Ecosystem
-
-`syzygy-ai-ios` is a peer layer that depends on Foundation and nothing else. It exposes AI contracts that application modules and AI service implementations depend on.
+The AI layer of the Syzygy ecosystem for iOS: shared LLM, agent, embedding, RAG and memory contracts, an OpenAI-compatible provider and a tool-calling agent. It depends only on `syzygy-foundation-ios`. Upgrading from 3.0.0 has breaking changes; see the [CHANGELOG](CHANGELOG.md).
 
 Full ecosystem architecture: [ecosystem-fragment.md](https://github.com/Syzygy-Hub/.github/blob/main/docs/ecosystem-fragment.md)
 
-### Contracts
-
-| Contract | Description |
+| Type | Description |
 |---|---|
-| `LLMProvider` | Abstract interface for LLM backend integration |
-| `AgentProtocol` | ReAct loop contract (Reason → Act → Observe) |
-| `RAGProvider` | Retrieval-augmented generation interface |
-| `MemoryManager` | Conversation context management contract |
-| `EmbeddingProvider` | Abstract interface for generating text embeddings |
+| `LLMProvider` | `complete` and `stream` over an LLM backend |
+| `OpenAICompatibleProvider` | `LLMProvider` for any OpenAI chat completions server |
+| `Agent` / `AgentProtocol` | Tool-calling loop |
+| `EmbeddingProvider` | Text embeddings (contract) |
+| `RAGProvider` | Retrieval (contract); cap results with `RAGOptions.maxResults` |
+| `MemoryManager` / `NamespacedMemoryManager` | Conversation memory (contract) |
 
-### NamespacedMemoryManager
+## API keys
 
-`NamespacedMemoryManager` extends `MemoryManager` with namespace-scoped operations. Namespace operations use **distinct method names** (aligned with Flutter and React Native, replacing the earlier overloads): `addToNamespace(entry:namespace:)`, `retrieveFromNamespace(query:namespace:limit:)`, `deleteEntry(id:namespace:)`, `clearNamespace(namespace:)`.
+**Never put a provider key inside an app.** Anyone can extract it and spend your money. In production, point `baseURL` at your own server: it holds the key and checks the app user's login.
 
-## What's New in v3.0.0
+```swift
+import SyzygyAI
 
-### Tool Calling
+func makeProvider(sessionToken: String) -> OpenAICompatibleProvider {
+    OpenAICompatibleProvider(config: OpenAICompatibleConfig(
+        baseURL: "https://api.example.com/v1",       // your server
+        headers: ["X-Session-Token": sessionToken]   // your user's login; no apiKey
+    ))
+}
+```
 
-- `LLMRequest.tools: [AgentTool]?` (default `nil`) — advertise tools the model may call.
-- `LLMResponse.toolCalls: [ToolCall]?` (default `nil`) — tool invocations requested by the model.
-- New `ToolCall` type (`id`, `name`, `arguments: JSONObject`) consolidates the earlier `ToolCallRequest`; replace all `ToolCallRequest` usages with `ToolCall`.
+A key in the app is acceptable only for local testing, or when each user enters their own (keep it in the Keychain):
 
-### RAGOptions.maxResults
+```swift
+import SyzygyAI
 
-`RAGOptions` gains `maxResults: Int` (default 10, values below 1 clamped to 1). The `topK` parameter on `retrieve` is removed; pass `RAGOptions(maxResults: n)` instead.
+func makeOwnKeyProvider(readKey: @escaping @Sendable () async throws -> String?) -> OpenAICompatibleProvider {
+    OpenAICompatibleProvider(config: OpenAICompatibleConfig(
+        baseURL: "https://api.openai.com/v1",
+        apiKey: readKey   // called before every request
+    ))
+}
+```
 
-### Swift 6 Sendable Conformance
+## Quick start
 
-`AgentTool` and `AgentRequest` are now proper `Sendable` structs (the `@unchecked Sendable` workaround is removed). All AI protocols (`LLMProvider`, `AgentProtocol`, `EmbeddingProvider`, `RAGProvider`, `MemoryManager`, `NamespacedMemoryManager`) now explicitly conform to `Sendable`.
+```swift
+import SyzygyAI
 
-### NamespacedMemoryManager — Aligned Method Names
+func ask(_ provider: any LLMProvider) async throws -> String {
+    let response = try await provider.complete(LLMRequest(
+        messages: [
+            LLMMessage(role: .system, content: "Answer briefly."),
+            LLMMessage(role: .user, content: "What is a syzygy?")
+        ],
+        model: "gpt-4o-mini",
+        maxTokens: 200
+    ))
+    return response.content
+}
+```
 
-Methods renamed to distinct names matching Flutter and React Native:
+Messages can also carry images and files:
 
-| Old | New |
-|---|---|
-| `add(_:namespace:)` | `addToNamespace(entry:namespace:)` |
-| `retrieve(query:namespace:limit:)` | `retrieveFromNamespace(query:namespace:limit:)` |
-| `delete(id:namespace:)` | `deleteEntry(id:namespace:)` |
-| `clear(namespace:)` | `clearNamespace(namespace:)` |
+```swift
+import SyzygyAI
 
-### Foundation 3.0.0 Minimum
+let message = LLMMessage(role: .user, parts: [
+    .text("What is in this picture?"),
+    .image(.url("https://example.com/cat.png"))
+])
+```
 
-`syzygy-foundation-ios` 3.0.0 is now the minimum. Update your `Package.swift` dependency to `from: "3.0.0"`.
+Plain HTTP is accepted only for `localhost`, `127.0.0.1` and `[::1]` unless `allowInsecureHttp` is set (App Transport Security still applies). Nothing is logged and nothing is retried. Redirects are never followed, so the key cannot leak to another host.
 
-## What's New in v1.1.0
+`timeoutMs` (default 60 s) limits a whole `complete` call; while streaming it limits each wait for data. Pass your own `AITransport` for pinning or proxies; it must block redirects, stop on cancellation and apply the streaming timeout.
 
-### JSONValue
+## Streaming
 
-`JSONValue` is a `Sendable, Codable, Equatable` enum representing arbitrary JSON values. Typealiases `JSONObject` and `JSONArray` are provided.
+```swift
+import SyzygyAI
 
-### Structured Tool Calling
+func printStream(_ provider: any LLMProvider, _ request: LLMRequest) async throws {
+    for try await event in provider.stream(request) {
+        switch event {
+        case .textDelta(let text):
+            print(text, terminator: "")
+        case .thinkingDelta, .toolCallStart, .toolCallDelta:
+            break
+        case .toolCallEnd(_, let call):
+            print("wants", call.name)
+        case .usage(let usage):
+            print("tokens:", usage.totalTokens)
+        case .done(let response):
+            print("finished:", response.finishReason?.rawValue ?? "")
+        }
+    }
+}
+```
 
-- Structured tool calls (consolidated as `ToolCall` in 3.0.0) — LLM-requested tool invocation (id, name, arguments as `JSONObject`)
-- `ToolCallResult` — result returned to the model (toolCallId, content, isError)
-- `LLMMessage` gains `toolCalls: [ToolCall]?` (on `.assistant` role) and `toolCallResult: ToolCallResult?` (on `.tool` role)
+A successful stream ends with exactly one `done` carrying the full response. A failure throws, with no `done`. Cancelling the consuming task aborts the request; the loop then ends without `done`.
 
-### Tool Calling on LLM (3.0.0)
+## Tools and agent
 
-- `LLMRequest.tools: [AgentTool]?` (default `nil`) offers tools to the model.
-- `LLMResponse.toolCalls: [ToolCall]?` (default `nil`) returns model-requested calls (`ToolCall`: id, name, arguments).
+```swift
+import SyzygyAI
 
-### AIError
+func add(with provider: any LLMProvider) async throws -> String {
+    let addTool = AgentTool(
+        name: "add",
+        description: "Adds two whole numbers",
+        inputSchema: [
+            "type": .string("object"),
+            "properties": .object([
+                "a": .object(["type": .string("integer")]),
+                "b": .object(["type": .string("integer")])
+            ]),
+            "required": .array([.string("a"), .string("b")])
+        ],
+        requiresApproval: true
+    ) { arguments in
+        guard let first = arguments["a"]?.intValue, let second = arguments["b"]?.intValue else {
+            return ToolResult(output: "a and b must be whole numbers", isError: true)
+        }
+        return ToolResult(output: String(first + second))
+    }
 
-`AIError` is a typed `Error & Sendable` enum covering authentication failures, rate limiting, network errors, invalid requests, provider failures, and cancellation. All provider protocols document that they throw `AIError`.
+    let agent = Agent(provider: provider, model: "gpt-4o-mini", approve: { call in call.name == "add" })
+    let result = try await agent.run(AgentRequest(input: "What is 2 + 3?", tools: [addTool], maxSteps: 5))
+    return result.finalAnswer
+}
+```
 
-### Operational Metadata
+- `maxSteps` (default 10) is the maximum number of model calls. On the last one, requested tools are not run and `stopReason` is `maxSteps`. `maxTotalTokens` works the same way (`tokenLimit`).
+- Tools run one at a time. An unknown tool, bad arguments, a denial (no approver means denied), a timeout (`timeoutMs`, default 30 s) or a thrown error is reported to the model and the loop goes on. Exception text is never sent to the model.
+- `result.messages` is the transcript without the system prompt; pass it as `history` to continue.
 
-- `LLMRequest` gains `requestId: String?` and `correlationId: String?`
-- `LLMResponse` gains `providerName: String?` and `modelName: String?`
-- `LLMChunk` gains `providerName: String?` and `modelName: String?`
+## Errors
 
-### Stream Semantics
+Providers and the agent throw `AIError`. `code.rawValue` is the same string on every Syzygy platform.
 
-`StreamContract` (in `StreamSemantics.swift`) documents the stream lifecycle: completion, cancellation, partial results, retry semantics, and thread safety.
+```swift
+import SyzygyAI
 
-### RAG Improvements
-
-- `RAGChunk` gains `id: String?` (optional), `source: String?`, `documentId: String?`
-- `scoreThreshold` is `Double?` (cross-platform consistent)
-- `RAGProvider.retrieve` signature is `(_ query: String, options: RAGOptions) async throws -> [RAGChunk]`; the result cap is `RAGOptions.maxResults` (default 10, min 1).
-
-**Migrating to 3.0.0:** `retrieve(_:topK:options:)` became `retrieve(_:options:)`; set `RAGOptions.maxResults` instead.
-
-### Memory Improvements
-
-`NamespacedMemoryManager` (separate protocol extending `MemoryManager`) provides: `addToNamespace(entry:namespace:)`, `retrieveFromNamespace(query:namespace:limit:)`, `deleteEntry(id:namespace:)`, `clearNamespace(namespace:)`. Base `MemoryManager` un-namespaced methods are unchanged.
-
-### AgentStep.input
-
-`input` is retained as `[String: String]` for backward compatibility. New optional `structuredInput: JSONObject?` field supports typed JSON values.
-
-## Known Limitations / Deviations
-
-1. **`AgentStep.input` platform deviation**: iOS keeps `input: [String: String]` alongside the optional `structuredInput: JSONObject?`, which carries typed values. Android, React Native, and Flutter use a single `JSONObject` field.
+func describe(_ error: AIError) -> String {
+    switch error.code {
+    case .authentication, .permissionDenied: return "Please sign in again."
+    case .rateLimited: return "Busy. Retry in \(error.retryAfterMs ?? 1000) ms."
+    case .network, .timeout, .streamInterrupted: return "Check your connection."
+    case .contextLengthExceeded: return "The conversation is too long."
+    case .cancelled: return "Cancelled."
+    case .invalidRequest, .notFound, .provider, .invalidResponse: return error.message
+    }
+}
+```
 
 ## Release Process
 
@@ -160,7 +189,7 @@ For the full release standard see the [Syzygy-Hub/.github release standard](http
 
 ```swift
 // In Package.swift
-.package(url: "https://github.com/Syzygy-Hub/syzygy-ai-ios", from: "3.0.0")
+.package(url: "https://github.com/Syzygy-Hub/syzygy-ai-ios", from: "3.5.0")
 
 // Add to your target dependencies
 .product(name: "SyzygyAI", package: "syzygy-ai-ios")
@@ -170,7 +199,7 @@ For the full release standard see the [Syzygy-Hub/.github release standard](http
 
 `syzygy-ai-ios` depends on `syzygy-foundation-ios` via Swift Package Manager (transitive), so you do not need to declare Foundation separately when you already depend on AI.
 
-**Depends on:** `syzygy-foundation-ios` >= 3.0.0
+**Depends on:** `syzygy-foundation-ios` >= 3.5.0
 
 **Used by:** application modules and AI service implementations.
 
@@ -190,4 +219,4 @@ Contributions are welcome. Please follow the [Syzygy engineering standards](http
 
 ## License
 
-MIT — see [LICENSE](LICENSE)
+MIT. Copyright (c) 2026 [Ayush Kumar Sethi](https://github.com/aks5686). See [LICENSE](LICENSE).
