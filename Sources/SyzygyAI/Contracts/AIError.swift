@@ -1,25 +1,48 @@
 import Foundation
 
-/// Typed error model for all AI provider operations.
+/// The single error type thrown by AI providers and agents.
 ///
-/// All types conforming to `LLMProvider`, `EmbeddingProvider`, `RAGProvider`, and `MemoryManager`
-/// should throw `AIError` values so callers can handle failures uniformly.
-public enum AIError: Error, Sendable {
-    /// The provider rejected the request due to invalid or missing credentials.
-    case authenticationFailure(String)
+/// Switch on `code`; `code.rawValue` is the stable string shared by every Syzygy platform.
+/// Messages never contain the API key or request headers.
+public struct AIError: Error, Sendable, LocalizedError {
+    /// Stable error codes.
+    public enum Code: String, Sendable, CaseIterable {
+        case authentication
+        case permissionDenied = "permission_denied"
+        case rateLimited = "rate_limited"
+        case network
+        case timeout
+        case invalidRequest = "invalid_request"
+        case notFound = "not_found"
+        case contextLengthExceeded = "context_length_exceeded"
+        case provider
+        case invalidResponse = "invalid_response"
+        case streamInterrupted = "stream_interrupted"
+        case cancelled
+    }
 
-    /// The provider is rate-limiting the caller. `retryAfterMs` is the suggested wait in milliseconds, if provided.
-    case rateLimited(retryAfterMs: Int?) // retry-after in milliseconds
+    public let code: Code
+    public let message: String
+    /// HTTP status, when the error came from an HTTP response.
+    public let status: Int?
+    /// Suggested wait before retrying, from `Retry-After`.
+    public let retryAfterMs: Int?
+    /// The underlying error, if any.
+    public let cause: (any Error)?
 
-    /// A transient network or transport failure. Callers may retry with the same `requestId`.
-    case networkError(underlying: Error)
+    public init(
+        _ code: Code,
+        _ message: String,
+        status: Int? = nil,
+        retryAfterMs: Int? = nil,
+        cause: (any Error)? = nil
+    ) {
+        self.code = code
+        self.message = message
+        self.status = status
+        self.retryAfterMs = retryAfterMs
+        self.cause = cause
+    }
 
-    /// The request itself is malformed or contains invalid parameters.
-    case invalidRequest(String)
-
-    /// The provider returned an unexpected or unrecoverable error.
-    case providerFailure(String)
-
-    /// The operation was cancelled by the caller.
-    case cancelled
+    public var errorDescription: String? { message }
 }

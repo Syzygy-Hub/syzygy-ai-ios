@@ -1,30 +1,19 @@
 import Foundation
 
-public struct LLMMessage: Sendable {
-    public enum Role: String, Sendable {
-        case user, assistant, system, tool
-    }
+/// Whether and which tool the model should call.
+public enum ToolChoice: Sendable, Equatable {
+    case auto
+    /// The model must not call a tool (`none` on the wire).
+    case disabled
+    case required
+    case tool(String)
+}
 
-    public let role: Role
-    public let content: String
-
-    /// Tool calls requested by the assistant in this message (populated when role == .assistant).
-    public let toolCalls: [ToolCall]?
-
-    /// The result of a tool invocation (populated when role == .tool).
-    public let toolCallResult: ToolCallResult?
-
-    public init(
-        role: Role,
-        content: String,
-        toolCalls: [ToolCall]? = nil,
-        toolCallResult: ToolCallResult? = nil
-    ) {
-        self.role = role
-        self.content = content
-        self.toolCalls = toolCalls
-        self.toolCallResult = toolCallResult
-    }
+/// The shape the model's answer must take.
+public enum ResponseFormat: Sendable, Equatable {
+    case text
+    case jsonObject
+    case jsonSchema(name: String, schema: JSONObject, strict: Bool)
 }
 
 public struct LLMRequest: Sendable {
@@ -34,15 +23,16 @@ public struct LLMRequest: Sendable {
     public let maxTokens: Int?
     public let topP: Double?
     public let stopSequences: [String]
-
-    /// Caller-supplied correlation ID for request tracking.
+    /// Tools the model may call.
+    public let tools: [ToolDefinition]
+    public let toolChoice: ToolChoice?
+    public let responseFormat: ResponseFormat?
+    /// Overrides the provider's timeout for this request.
+    public let timeoutMs: Int?
+    /// Caller-supplied ID for request tracking.
     public let requestId: String?
-
     /// Trace chain ID for distributed tracing across provider calls.
     public let correlationId: String?
-
-    /// Tools the model may call. `nil` means no tools are offered.
-    public let tools: [AgentTool]?
 
     public init(
         messages: [LLMMessage],
@@ -51,9 +41,12 @@ public struct LLMRequest: Sendable {
         maxTokens: Int? = nil,
         topP: Double? = nil,
         stopSequences: [String] = [],
+        tools: [ToolDefinition] = [],
+        toolChoice: ToolChoice? = nil,
+        responseFormat: ResponseFormat? = nil,
+        timeoutMs: Int? = nil,
         requestId: String? = nil,
-        correlationId: String? = nil,
-        tools: [AgentTool]? = nil
+        correlationId: String? = nil
     ) {
         self.messages = messages
         self.model = model
@@ -61,8 +54,11 @@ public struct LLMRequest: Sendable {
         self.maxTokens = maxTokens
         self.topP = topP
         self.stopSequences = stopSequences
+        self.tools = tools
+        self.toolChoice = toolChoice
+        self.responseFormat = responseFormat
+        self.timeoutMs = timeoutMs
         self.requestId = requestId
         self.correlationId = correlationId
-        self.tools = tools
     }
 }

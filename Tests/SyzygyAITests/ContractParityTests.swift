@@ -9,8 +9,8 @@ private struct MockLLMProvider: LLMProvider {
     func complete(_ request: LLMRequest) async throws -> LLMResponse {
         LLMResponse(content: "ok")
     }
-    func stream(_ request: LLMRequest) -> AsyncThrowingStream<LLMChunk, Error> {
-        AsyncThrowingStream { _ in }
+    func stream(_ request: LLMRequest) -> AsyncThrowingStream<LLMStreamEvent, Error> {
+        AsyncThrowingStream { $0.finish() }
     }
 }
 
@@ -71,14 +71,12 @@ struct ContractParityTests {
         let _: JSONValue = .object(["key": .number(1)])
     }
 
-    @Test func aiErrorAllCasesCompile() {
-        let _: AIError = .authenticationFailure("bad key")
-        let _: AIError = .rateLimited(retryAfterMs: 5000)
-        let _: AIError = .rateLimited(retryAfterMs: nil)
-        let _: AIError = .networkError(underlying: URLError(.timedOut))
-        let _: AIError = .invalidRequest("bad param")
-        let _: AIError = .providerFailure("server error")
-        let _: AIError = .cancelled
+    @Test func aiErrorCodesAreStable() {
+        #expect(AIError.Code.allCases.map(\.rawValue) == [
+            "authentication", "permission_denied", "rate_limited", "network", "timeout", "invalid_request",
+            "not_found", "context_length_exceeded", "provider", "invalid_response", "stream_interrupted",
+            "cancelled"
+        ])
     }
 
     @Test func toolCallWithDefaultArguments() {
@@ -144,21 +142,16 @@ struct ContractParityTests {
         #expect(try await provider.retrieve("q").count == 10)
     }
 
-    @Test func llmRequestToolsPopulatedAndNil() {
-        let tool = AgentTool(name: "search", description: "d", inputSchema: [:]) { _ in
-            ToolResult(output: "x")
-        }
-        let withTools = LLMRequest(messages: [], model: "m", tools: [tool])
-        #expect(withTools.tools?.count == 1)
-        #expect(withTools.tools?.first?.name == "search")
-        #expect(LLMRequest(messages: [], model: "m").tools == nil)
+    @Test func llmRequestToolsDefaultToEmpty() {
+        let tool = ToolDefinition(name: "search", description: "d", inputSchema: [:])
+        #expect(LLMRequest(messages: [], model: "m", tools: [tool]).tools == [tool])
+        #expect(LLMRequest(messages: [], model: "m").tools.isEmpty)
     }
 
-    @Test func llmResponseToolCallsPopulatedAndNil() {
+    @Test func llmResponseToolCallsAreNeverNil() {
         let call = ToolCall(id: "1", name: "search", arguments: ["q": .string("x")])
-        let response = LLMResponse(content: "", toolCalls: [call])
-        #expect(response.toolCalls == [call])
-        #expect(LLMResponse(content: "hi").toolCalls == nil)
+        #expect(LLMResponse(content: "", toolCalls: [call]).toolCalls == [call])
+        #expect(LLMResponse(content: "hi").toolCalls.isEmpty)
     }
 
     @Test func toolCallConstructionAndEquality() {
@@ -167,7 +160,10 @@ struct ContractParityTests {
         #expect(first != ToolCall(id: "2", name: "n", arguments: ["a": .number(1)]))
         #expect(first.arguments["a"] == .number(1))
     }
+}
 
+@Suite("Contract Behaviour Tests")
+struct ContractBehaviourTests {
     @Test func namespacedMemoryManagerMethodNames() async throws {
         actor Store: NamespacedMemoryManager {
             var log: [String] = []
