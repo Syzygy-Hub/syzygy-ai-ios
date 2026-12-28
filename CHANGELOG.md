@@ -5,6 +5,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [3.5.7] - 2026-12-28
+
+### Added
+- `FakeLLMProvider`, a deterministic provider that needs no key or network
+- `ClaudeProvider` and `ClaudeConfig`, for the Claude Messages API
+- `CustomLLMProvider`, `CustomLLMSpec` and `CustomHTTPRequest`, for any other server
+- `InMemoryMemoryManager` and `InMemoryRAGProvider`
+- `AIError` is a Foundation `SyzygyError` (`foundationCode`, `severity`, `underlyingError`); its own `code` and fields are unchanged
+
 ## [3.5.0] - 2026-12-26
 
 ### Added
@@ -83,7 +92,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `RAGProvider` — retrieval-augmented generation interface
 - `MemoryManager` — conversation context management contract
 
-[Unreleased]: https://github.com/Syzygy-Hub/syzygy-ai-ios/compare/3.5.0...HEAD
+[Unreleased]: https://github.com/Syzygy-Hub/syzygy-ai-ios/compare/3.5.7...HEAD
+[3.5.7]: https://github.com/Syzygy-Hub/syzygy-ai-ios/compare/3.5.0...3.5.7
 [3.5.0]: https://github.com/Syzygy-Hub/syzygy-ai-ios/compare/3.0.0...3.5.0
 [3.0.0]: https://github.com/Syzygy-Hub/syzygy-ai-ios/compare/1.1.0...3.0.0
 [1.1.0]: https://github.com/Syzygy-Hub/syzygy-ai-ios/compare/1.0.0...1.1.0

@@ -1,4 +1,4 @@
-[![Platform](https://img.shields.io/badge/iOS-16%2B-7F77DD?style=flat)](https://developer.apple.com/ios/) [![Swift](https://img.shields.io/badge/Swift-6.0-1D9E75?logo=swift&logoColor=white&style=flat)](https://swift.org) [![CI](https://img.shields.io/github/actions/workflow/status/Syzygy-Hub/syzygy-ai-ios/ci.yml?label=ci&style=flat)](https://github.com/Syzygy-Hub/syzygy-ai-ios/actions/workflows/ci.yml) [![Version](https://img.shields.io/badge/version-3.5.0-D85A30?style=flat)](https://github.com/Syzygy-Hub/syzygy-ai-ios/releases) [![License](https://img.shields.io/badge/License-MIT-green?style=flat)](LICENSE)
+[![Platform](https://img.shields.io/badge/iOS-16%2B-7F77DD?style=flat)](https://developer.apple.com/ios/) [![Swift](https://img.shields.io/badge/Swift-6.0-1D9E75?logo=swift&logoColor=white&style=flat)](https://swift.org) [![CI](https://img.shields.io/github/actions/workflow/status/Syzygy-Hub/syzygy-ai-ios/ci.yml?label=ci&style=flat)](https://github.com/Syzygy-Hub/syzygy-ai-ios/actions/workflows/ci.yml) [![Version](https://img.shields.io/badge/version-3.5.7-D85A30?style=flat)](https://github.com/Syzygy-Hub/syzygy-ai-ios/releases) [![License](https://img.shields.io/badge/License-MIT-green?style=flat)](LICENSE)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Syzygy-Hub/.github/main/brand/assets/banners/syzygy-banner-dark-1200.png">
@@ -7,7 +7,7 @@
 
 # syzygy-ai-ios
 
-The AI layer of the Syzygy ecosystem for iOS: shared LLM, agent, embedding, RAG and memory contracts, an OpenAI-compatible provider and a tool-calling agent. It depends only on `syzygy-foundation-ios`. Upgrading from 3.0.0 has breaking changes; see the [CHANGELOG](CHANGELOG.md).
+The AI layer of the Syzygy ecosystem for iOS: shared LLM, agent, embedding, RAG and memory contracts, providers (fake, OpenAI-compatible, Claude and your own), in-memory memory and search, and a tool-calling agent. It depends only on `syzygy-foundation-ios`. Upgrading from 3.0.0 has breaking changes; see the [CHANGELOG](CHANGELOG.md).
 
 Full ecosystem architecture: [ecosystem-fragment.md](https://github.com/Syzygy-Hub/.github/blob/main/docs/ecosystem-fragment.md)
 
@@ -15,6 +15,11 @@ Full ecosystem architecture: [ecosystem-fragment.md](https://github.com/Syzygy-H
 |---|---|
 | `LLMProvider` | `complete` and `stream` over an LLM backend |
 | `OpenAICompatibleProvider` | `LLMProvider` for any OpenAI chat completions server |
+| `FakeLLMProvider` | Deterministic replies with no key or network, for demos and tests |
+| `ClaudeProvider` | `LLMProvider` for the Claude Messages API |
+| `CustomLLMProvider` | `LLMProvider` for any other server, from your own request and response mapping |
+| `InMemoryMemoryManager` | `NamespacedMemoryManager` kept in memory |
+| `InMemoryRAGProvider` | `RAGProvider` that searches documents kept in memory |
 | `Agent` / `AgentProtocol` | Tool-calling loop |
 | `EmbeddingProvider` | Text embeddings (contract) |
 | `RAGProvider` | Retrieval (contract); cap results with `RAGOptions.maxResults` |
@@ -106,6 +111,79 @@ func printStream(_ provider: any LLMProvider, _ request: LLMRequest) async throw
 
 A successful stream ends with exactly one `done` carrying the full response. A failure throws, with no `done`. Cancelling the consuming task aborts the request; the loop then ends without `done`.
 
+## Fake provider
+
+`FakeLLMProvider()` needs no key or network. It looks at the last message: "dark mode" or "light mode" from the user
+returns a `set_theme` tool call, a tool result returns "Done.", and anything else returns a fixed demo reply. Pass
+`delayMs: 0` in tests, or `failWith: .rateLimited` to show an error state.
+
+```swift
+import SyzygyAI
+
+let demo = FakeLLMProvider()
+```
+
+## Claude
+
+```swift
+import SyzygyAI
+
+func makeClaude(readKey: @escaping @Sendable () async throws -> String?) -> ClaudeProvider {
+    ClaudeProvider(config: ClaudeConfig(apiKey: readKey))   // the key rule above applies
+}
+```
+
+- Sends `anthropic-version: 2026-10-21` to `{baseURL}/v1/messages`. HTTPS only, except to this device.
+- `temperature` and `topP` are never sent: this API version rejects them.
+- `.jsonSchema` response format is supported. `.jsonObject` and file parts fail with `invalidRequest`.
+- An `x-api-key` in your own `headers` is ignored; only the `apiKey` function sets it.
+- Thinking parts are returned but never sent back. Without `maxTokens`, 16000 is sent.
+
+## Any other server
+
+You say how to build the request and read the reply; the library does transport, the HTTPS rule, timeouts,
+cancellation, HTTP errors and the "stream ended early" error.
+
+```swift
+import Foundation
+import SyzygyAI
+
+struct Reply: Decodable { let reply: String }
+
+let custom = CustomLLMProvider(spec: CustomLLMSpec(
+    buildRequest: { request, _ in
+        CustomHTTPRequest(
+            url: "https://api.example.com/chat",
+            body: Data((request.messages.last?.text ?? "").utf8)
+        )
+    },
+    parseResponse: { body in
+        LLMResponse(content: try JSONDecoder().decode(Reply.self, from: body).reply, finishReason: .stop)
+    },
+    parseStreamLine: { line in
+        line == "[end]" ? [.done(LLMResponse(content: "", finishReason: .stop))] : [.textDelta(line)]
+    }
+))
+```
+
+A `done` with no content is filled in from the events you returned before it.
+
+## Memory and search
+
+Both keep everything in memory and are safe to call from several threads.
+
+```swift
+import SyzygyAI
+
+func search() async throws -> [RAGChunk] {
+    let documents = InMemoryRAGProvider()
+    await documents.add(id: "1", text: "A syzygy is an alignment of three bodies.")
+    return try await documents.retrieve("what is a syzygy")
+}
+```
+
+`InMemoryMemoryManager` ranks entries by how many different query words they have, then by newest.
+
 ## Tools and agent
 
 ```swift
@@ -144,6 +222,8 @@ func add(with provider: any LLMProvider) async throws -> String {
 ## Errors
 
 Providers and the agent throw `AIError`. `code.rawValue` is the same string on every Syzygy platform.
+`AIError` is also a Foundation `SyzygyError`, so error screens can take it and `isRetryable` works. On `AIError`,
+`code` is still `AIError.Code`; `foundationCode` (or `code` through `any SyzygyError`) is the Foundation code.
 
 ```swift
 import SyzygyAI
@@ -189,7 +269,7 @@ For the full release standard see the [Syzygy-Hub/.github release standard](http
 
 ```swift
 // In Package.swift
-.package(url: "https://github.com/Syzygy-Hub/syzygy-ai-ios", from: "3.5.0")
+.package(url: "https://github.com/Syzygy-Hub/syzygy-ai-ios", from: "3.5.7")
 
 // Add to your target dependencies
 .product(name: "SyzygyAI", package: "syzygy-ai-ios")
