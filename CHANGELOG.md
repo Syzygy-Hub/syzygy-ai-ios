@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [3.5.7] - 2026-12-28
 
 ### Added
+- `AIError.toSyzygyError()`, the same call as on the other platforms
 - `FakeLLMProvider`, a deterministic provider that needs no key or network
 - `ClaudeProvider` and `ClaudeConfig`, for the Claude Messages API
 - `CustomLLMProvider`, `CustomLLMSpec` and `CustomHTTPRequest`, for any other server

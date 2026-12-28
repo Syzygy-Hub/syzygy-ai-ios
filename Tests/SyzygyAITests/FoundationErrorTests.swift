@@ -34,4 +34,16 @@ struct FoundationErrorTests {
         #expect(shared.underlyingError is Cause)
         #expect(shared.errorDescription == "m")
     }
+
+    @Test("toSyzygyError keeps the code and message and carries the AIError")
+    func converts() {
+        for code in AIError.Code.allCases {
+            let error = AIError(code, "m")
+            let converted = error.toSyzygyError()
+            #expect(converted.code.rawValue == error.foundationCode.rawValue)
+            #expect(converted.message == "m")
+            #expect(converted.severity == error.severity)
+            #expect((converted.underlyingError as? AIError)?.code == code)
+        }
+    }
 }

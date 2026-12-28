@@ -78,3 +78,19 @@ public extension AIFoundationCoded {
     /// The Foundation code, used where a `SyzygyErrorCode` is expected.
     var code: SyzygyErrorCode { foundationCode }
 }
+
+/// An `AIError` seen as a plain Foundation error, with the original as `underlyingError`.
+public struct AIFoundationError: SyzygyError {
+    public let code: SyzygyErrorCode
+    public let message: String
+    public let severity: SyzygyErrorSeverity
+    public let underlyingError: (any Error)?
+}
+
+public extension AIError {
+    /// The same call as on the other platforms. `AIError` is already a `SyzygyError` on iOS, so it
+    /// can also be passed on directly.
+    func toSyzygyError() -> AIFoundationError {
+        AIFoundationError(code: foundationCode, message: message, severity: severity, underlyingError: self)
+    }
+}
