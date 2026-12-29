@@ -17,7 +17,6 @@ struct ClaudeStreamReader: StreamLineReader {
     /// Token counts gathered from `message_start` and `message_delta`.
     private var counts: JSONObject = [:]
     private var toolCount = 0
-    private var sawEventStream = false
     private(set) var isClosed = false
 
     init(providerName: String, model: String, redact: @escaping @Sendable (String) -> String) {
@@ -27,7 +26,6 @@ struct ClaudeStreamReader: StreamLineReader {
     }
 
     mutating func consume(line: String) throws -> [LLMStreamEvent] {
-        if SSELineBuffer.isEventStream(line) { sawEventStream = true }
         guard let payload = SSELineBuffer.payload(line), !payload.isEmpty else { return [] }
         guard let event = (try? JSONValue.parse(payload))?.objectValue else {
             throw AIError(.invalidResponse, "The stream sent a chunk that is not a JSON object")
@@ -45,7 +43,7 @@ struct ClaudeStreamReader: StreamLineReader {
             merge(message["usage"])
             return []
         case "content_block_start":
-            return start(event["content_block"]?.objectValue ?? [:], at: index)
+            return try start(event["content_block"]?.objectValue ?? [:], at: index)
         case "content_block_delta":
             return delta(event["delta"]?.objectValue ?? [:], at: index)
         case "content_block_stop":
@@ -57,16 +55,13 @@ struct ClaudeStreamReader: StreamLineReader {
         case "message_stop":
             return stop()
         case "error":
-            throw streamError(event["error"]?.objectValue ?? [:])
+            throw ClaudeMapper.error(event["error"]?.objectValue ?? [:], redact: redact)
         default:
             return []
         }
     }
 
     func endedEarly() -> AIError {
-        guard sawEventStream else {
-            return AIError(.invalidResponse, "The response was not an event stream", status: 200)
-        }
         return AIError(.streamInterrupted, "The stream ended before the response was complete")
     }
 
@@ -76,7 +71,7 @@ struct ClaudeStreamReader: StreamLineReader {
         }
     }
 
-    private mutating func start(_ block: JSONObject, at index: Int) -> [LLMStreamEvent] {
+    private mutating func start(_ block: JSONObject, at index: Int) throws -> [LLMStreamEvent] {
         switch block["type"]?.stringValue {
         case "text":
             let text = block["text"]?.stringValue ?? ""
@@ -90,7 +85,7 @@ struct ClaudeStreamReader: StreamLineReader {
             let order = toolCount
             toolCount += 1
             let id = block["id"]?.stringValue ?? "call_\(order)"
-            let name = block["name"]?.stringValue ?? ""
+            let name = try ClaudeMapper.toolName(block)
             blocks[index] = .tool(
                 order: order, id: id, name: name,
                 input: block["input"]?.objectValue ?? [:], json: "", ended: false
@@ -169,22 +164,5 @@ struct ClaudeStreamReader: StreamLineReader {
             id: responseId
         )))
         return events
-    }
-
-    private func streamError(_ error: JSONObject) -> AIError {
-        let detail = error["message"]?.stringValue
-        let code: AIError.Code
-        switch error["type"]?.stringValue {
-        case "rate_limit_error": code = .rateLimited
-        case "authentication_error": code = .authentication
-        case "permission_error", "billing_error": code = .permissionDenied
-        case "not_found_error": code = .notFound
-        case "timeout_error": code = .timeout
-        case "request_too_large": code = .invalidRequest
-        case "invalid_request_error":
-            code = ClaudeMapper.isPromptTooLong(detail) ? .contextLengthExceeded : .invalidRequest
-        default: code = .provider
-        }
-        return AIError(code, detail.map(redact) ?? "The provider reported an error in the stream")
     }
 }

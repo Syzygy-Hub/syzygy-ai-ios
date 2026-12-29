@@ -17,6 +17,7 @@ private let spec = CustomLLMSpec(
         return LLMResponse(content: try JSONDecoder().decode(Reply.self, from: body).reply, finishReason: .stop)
     },
     parseStreamLine: { line in
+        if line.isEmpty { return [] }
         if line == "end" { return [.done(LLMResponse(content: "", finishReason: .stop))] }
         guard line.hasPrefix("word:") else { throw URLError(.cannotParseResponse) }
         return [.textDelta(String(line.dropFirst(5)))]
@@ -36,7 +37,7 @@ struct CustomProviderTests {
         let sent = try #require(transport.requests.value.first)
         #expect(sent.url.absoluteString == "https://mine.test/chat")
         #expect(sent.method == "POST")
-        #expect(sent.headers == ["X-Key": "custom-key-12345"])
+        #expect(sent.headers == ["X-Key": "custom-key-12345", "Content-Type": "application/json"])
         #expect(sent.body == Data("hi".utf8))
     }
 

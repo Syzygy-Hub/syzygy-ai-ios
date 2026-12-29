@@ -11,7 +11,8 @@ public struct OpenAICompatibleConfig: Sendable {
     public let apiKey: @Sendable () async throws -> String?
     public let headers: [String: String]
     public let providerName: String
-    /// Limit for a whole `complete` call, and for each wait while streaming.
+    /// Limit for a whole `complete` call, and for each wait while streaming. 0 or less times
+    /// `complete` out at once.
     public let timeoutMs: Int
     /// Request field that carries `maxTokens`, for example `max_completion_tokens`.
     public let maxTokensField: String
@@ -48,6 +49,9 @@ public struct OpenAICompatibleConfig: Sendable {
               let host = url.host?.lowercased(),
               scheme == "https" || scheme == "http" else {
             throw AIError(.invalidRequest, "baseURL is not a valid HTTP(S) URL")
+        }
+        guard !HTTPSupport.hasUserInfo(url) else {
+            throw AIError(.invalidRequest, "The URL must not contain a user name or password")
         }
         let loopback = ["localhost", "127.0.0.1", "::1", "[::1]"].contains(host)
         if scheme == "http" && !loopback && !allowInsecureHttp {

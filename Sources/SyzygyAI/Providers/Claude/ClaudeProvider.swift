@@ -28,7 +28,9 @@ public struct ClaudeProvider: LLMProvider {
                 guard (200..<300).contains(response.status) else {
                     throw Self.httpError(response, body: body, redact: prepared.redact)
                 }
-                return try ClaudeMapper.response(body, request: request, providerName: config.providerName)
+                return try ClaudeMapper.response(
+                    body, request: request, providerName: config.providerName, redact: prepared.redact
+                )
             }
         } catch {
             throw ErrorMapper.transport(error)
@@ -81,7 +83,7 @@ public struct ClaudeProvider: LLMProvider {
                 body: Data(body.stringify().utf8),
                 timeoutMs: request.timeoutMs ?? config.timeoutMs
             ),
-            redact: HTTPSupport.redactor(secrets: [key ?? ""] + Array(config.headers.values))
+            redact: HTTPSupport.redactor(key: key, headers: config.headers)
         )
     }
 

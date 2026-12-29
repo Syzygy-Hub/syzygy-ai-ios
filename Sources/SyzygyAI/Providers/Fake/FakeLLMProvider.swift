@@ -33,6 +33,7 @@ public struct FakeLLMProvider: LLMProvider {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
+                    if failWith != nil { try await pause() }
                     try checkFailure()
                     let response = reply(to: request)
                     for piece in Self.pieces(response.content) {
@@ -66,7 +67,7 @@ public struct FakeLLMProvider: LLMProvider {
 
     private func checkFailure() throws {
         if let failWith {
-            throw AIError(failWith, "The demo provider was told to fail with \(failWith.rawValue)")
+            throw AIError(failWith, "The fake provider was told to fail")
         }
     }
 
@@ -75,7 +76,8 @@ public struct FakeLLMProvider: LLMProvider {
         let calls = theme.map {
             [ToolCall(id: "fake-call-1", name: "set_theme", arguments: ["theme": .string($0)])]
         } ?? []
-        let prompt = request.messages.reduce(0) { $0 + Self.wordCount($1.text) + Self.wordCount($1.toolCallResult?.content ?? "") }
+        // A tool message carries its result as text too, so only one of the two is counted.
+        let prompt = request.messages.reduce(0) { $0 + Self.wordCount($1.toolCallResult?.content ?? $1.text) }
         let completion = Self.wordCount(text)
         return LLMResponse(
             parts: [.text(text)],

@@ -8,7 +8,6 @@ import Foundation
 /// (empty, or only spaces and punctuation) returns the newest entries first.
 public actor InMemoryMemoryManager: NamespacedMemoryManager {
     private static let defaultNamespace = "default"
-    private static let defaultLimit = 10
 
     /// Each namespace in the order its entries were added.
     private var namespaces: [String: [MemoryEntry]] = [:]
@@ -32,9 +31,9 @@ public actor InMemoryMemoryManager: NamespacedMemoryManager {
         namespaces[namespace, default: []].append(entry)
     }
 
-    /// - Parameter limit: `nil` means 10; 0 or less returns nothing.
+    /// - Parameter limit: `nil` returns all; 0 or less returns nothing.
     public func retrieveFromNamespace(query: String, namespace: String, limit: Int?) async throws -> [MemoryEntry] {
-        let limit = limit ?? Self.defaultLimit
+        let limit = limit ?? Int.max
         guard limit > 0 else { return [] }
         let wanted = searchWords(query)
         let isBlank = wanted.isEmpty

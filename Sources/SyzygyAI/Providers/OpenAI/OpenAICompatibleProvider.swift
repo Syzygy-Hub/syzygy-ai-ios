@@ -105,7 +105,6 @@ public struct OpenAICompatibleProvider: LLMProvider {
             headers = headers.filter { $0.key.lowercased() != "authorization" }
             headers["Authorization"] = "Bearer \(key)"
         }
-        let secrets = Self.secrets(key: key, headers: config.headers)
         return Prepared(
             request: AITransportRequest(
                 url: url,
@@ -114,16 +113,8 @@ public struct OpenAICompatibleProvider: LLMProvider {
                 body: Data(body.stringify().utf8),
                 timeoutMs: request.timeoutMs ?? config.timeoutMs
             ),
-            redact: { text in
-                secrets.reduce(text) { $0.replacingOccurrences(of: $1, with: "[redacted]") }
-            }
+            redact: HTTPSupport.redactor(key: key, headers: config.headers)
         )
-    }
-
-    private static func secrets(key: String?, headers: [String: String]) -> [String] {
-        let pieces = headers.values.flatMap { [$0] + $0.split(separator: " ").map(String.init) }
-        return ([key ?? ""].filter { !$0.isEmpty } + pieces.filter { $0.count >= 8 })
-            .sorted { $0.count > $1.count }
     }
 
     private func check(_ response: AITransportResponse, body: Data, redact: (String) -> String) throws {

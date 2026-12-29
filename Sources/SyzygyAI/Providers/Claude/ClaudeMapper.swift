@@ -110,8 +110,17 @@ enum ClaudeMapper {
         }
     }
 
-    static func response(_ data: Data, request: LLMRequest, providerName: String) throws -> LLMResponse {
-        guard let root = (try? JSONDecoder().decode(JSONValue.self, from: data))?.objectValue,
+    static func response(
+        _ data: Data,
+        request: LLMRequest,
+        providerName: String,
+        redact: (String) -> String
+    ) throws -> LLMResponse {
+        let object = (try? JSONDecoder().decode(JSONValue.self, from: data))?.objectValue
+        if let object, object["type"]?.stringValue == "error" {
+            throw error(object["error"]?.objectValue ?? [:], status: 200, redact: redact)
+        }
+        guard let root = object,
               let content = root["content"]?.arrayValue else {
             throw AIError(.invalidResponse, "The response was not a message", status: 200)
         }
@@ -129,7 +138,7 @@ enum ClaudeMapper {
             case "tool_use":
                 calls.append(ToolCall(
                     id: block["id"]?.stringValue ?? "call_\(calls.count)",
-                    name: block["name"]?.stringValue ?? "",
+                    name: try toolName(block, status: 200),
                     arguments: block["input"]?.objectValue ?? [:]
                 ))
             default:
@@ -147,6 +156,31 @@ enum ClaudeMapper {
             modelName: root["model"]?.stringValue ?? request.model,
             id: root["id"]?.stringValue
         )
+    }
+
+    static func toolName(_ block: JSONObject, status: Int? = nil) throws -> String {
+        guard let name = block["name"]?.stringValue, !name.isEmpty else {
+            throw AIError(.invalidResponse, "The response asked for a tool without a name", status: status)
+        }
+        return name
+    }
+
+    /// An `error` object inside a 2xx reply or the stream, mapped by type as HTTP statuses are.
+    static func error(_ error: JSONObject, status: Int? = nil, redact: (String) -> String) -> AIError {
+        let detail = error["message"]?.stringValue
+        let code: AIError.Code
+        switch error["type"]?.stringValue {
+        case "rate_limit_error": code = .rateLimited
+        case "authentication_error": code = .authentication
+        case "permission_error", "billing_error": code = .permissionDenied
+        case "not_found_error": code = .notFound
+        case "timeout_error": code = .timeout
+        case "request_too_large": code = .invalidRequest
+        case "invalid_request_error":
+            code = isPromptTooLong(detail) ? .contextLengthExceeded : .invalidRequest
+        default: code = .provider
+        }
+        return AIError(code, detail.map(redact) ?? "The provider reported an error", status: status)
     }
 
     static func finishReason(_ raw: String) -> FinishReason {

@@ -5,7 +5,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
-## [3.5.7] - 2026-12-28
+## [3.5.7] - 2026-12-29
 
 ### Added
 - `AIError.toSyzygyError()`, the same call as on the other platforms
@@ -14,6 +14,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `CustomLLMProvider`, `CustomLLMSpec` and `CustomHTTPRequest`, for any other server
 - `InMemoryMemoryManager` and `InMemoryRAGProvider`
 - `AIError` is a Foundation `SyzygyError` (`foundationCode`, `severity`, `underlyingError`); its own `code` and fields are unchanged
+
+### Changed
+- Error messages also hide app header values from 4 characters (was 8), with and without their scheme
+- An OpenAI-style `baseURL` with `user@host` is refused
 
 ## [3.5.0] - 2026-12-26
 
