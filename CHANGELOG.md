@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `AIError` is a Foundation `SyzygyError` (`foundationCode`, `severity`, `underlyingError`); its own `code` and fields are unchanged
 
 ### Changed
+- Minimum iOS raised from 16 to 17. iOS 16 apps must stay on 3.5.0.
 - Error messages also hide app header values from 4 characters (was 8), with and without their scheme
 - An OpenAI-style `baseURL` with `user@host` is refused
 

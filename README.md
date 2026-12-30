@@ -25,7 +25,7 @@ Part of the Syzygy cross-platform mobile ecosystem. See the [ecosystem architect
 
 ## Requirements
 
-- iOS 16.0+
+- iOS 17.0+
 - Swift 6.0+
 - Xcode 16+
 
