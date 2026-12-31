@@ -31,7 +31,7 @@ Part of the Syzygy cross-platform mobile ecosystem. See the [ecosystem architect
 
 ### Dependencies
 
-`syzygy-foundation-ios` 3.5.0 or later. It comes in transitively through Swift Package Manager, so you need not declare it separately.
+`syzygy-foundation-ios` 3.5.7 or later. It comes in transitively through Swift Package Manager, so you need not declare it separately.
 
 ## Installation
 

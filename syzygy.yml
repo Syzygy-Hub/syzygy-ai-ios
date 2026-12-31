@@ -5,6 +5,6 @@ language: swift
 package_manager: spm
 license: MIT
 version: 3.5.7
-syzygy_foundation: ">=3.5.0"
+syzygy_foundation: ">=3.5.7"
 description: "AI layer contracts, fake, OpenAI-compatible, Claude and custom providers, in-memory memory and search, and an agent loop for iOS — LLMProvider, AgentProtocol, EmbeddingProvider, RAGProvider, MemoryManager"
 contracts: [LLMProvider, AgentProtocol, EmbeddingProvider, RAGProvider, MemoryManager, NamespacedMemoryManager, ToolCall, Agent, OpenAICompatibleProvider, FakeLLMProvider, ClaudeProvider, CustomLLMProvider, InMemoryMemoryManager, InMemoryRAGProvider]
