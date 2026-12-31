@@ -1,10 +1,14 @@
 import Foundation
+import SyzygyFoundation
 
 /// The single error type thrown by AI providers and agents.
 ///
 /// Switch on `code`; `code.rawValue` is the stable string shared by every Syzygy platform.
 /// Messages never contain the API key or request headers.
-public struct AIError: Error, Sendable, LocalizedError {
+///
+/// It is also a Foundation `SyzygyError`. `code` is still `AIError.Code`; through `any SyzygyError`
+/// (or where a `SyzygyErrorCode` is expected) `code` is `foundationCode`.
+public struct AIError: Error, Sendable, LocalizedError, SyzygyError, AIFoundationCoded {
     /// Stable error codes.
     public enum Code: String, Sendable, CaseIterable {
         case authentication
@@ -45,4 +49,48 @@ public struct AIError: Error, Sendable, LocalizedError {
     }
 
     public var errorDescription: String? { message }
+
+    public var foundationCode: SyzygyErrorCode {
+        switch code {
+        case .authentication: return .unauthenticated
+        case .permissionDenied: return .forbidden
+        case .rateLimited, .provider: return .serverError
+        case .network, .streamInterrupted: return .networkUnavailable
+        case .timeout: return .timeout
+        case .notFound: return .notFound
+        case .invalidResponse: return .decodingFailed
+        case .cancelled: return .cancelled
+        case .invalidRequest, .contextLengthExceeded: return SyzygyErrorCode(rawValue: code.rawValue)
+        }
+    }
+
+    public var severity: SyzygyErrorSeverity { code == .cancelled ? .info : .error }
+
+    public var underlyingError: (any Error)? { cause }
+}
+
+/// Lets `AIError` keep its own `code` and still satisfy `SyzygyError.code`, which has the same name.
+public protocol AIFoundationCoded {
+    var foundationCode: SyzygyErrorCode { get }
+}
+
+public extension AIFoundationCoded {
+    /// The Foundation code, used where a `SyzygyErrorCode` is expected.
+    var code: SyzygyErrorCode { foundationCode }
+}
+
+/// An `AIError` seen as a plain Foundation error, with the original as `underlyingError`.
+public struct AIFoundationError: SyzygyError {
+    public let code: SyzygyErrorCode
+    public let message: String
+    public let severity: SyzygyErrorSeverity
+    public let underlyingError: (any Error)?
+}
+
+public extension AIError {
+    /// The same call as on the other platforms. `AIError` is already a `SyzygyError` on iOS, so it
+    /// can also be passed on directly.
+    func toSyzygyError() -> AIFoundationError {
+        AIFoundationError(code: foundationCode, message: message, severity: severity, underlyingError: self)
+    }
 }

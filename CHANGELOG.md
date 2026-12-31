@@ -5,6 +5,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [3.5.7] - 2026-12-31
+
+### Added
+- `AIError.toSyzygyError()`, the same call as on the other platforms
+- `FakeLLMProvider`, a deterministic provider that needs no key or network
+- `ClaudeProvider` and `ClaudeConfig`, for the Claude Messages API
+- `CustomLLMProvider`, `CustomLLMSpec` and `CustomHTTPRequest`, for any other server
+- `InMemoryMemoryManager` and `InMemoryRAGProvider`
+- `AIError` is a Foundation `SyzygyError` (`foundationCode`, `severity`, `underlyingError`); its own `code` and fields are unchanged
+
+### Changed
+- Requires Foundation 3.5.7.
+- Minimum iOS raised from 16 to 17. iOS 16 apps must stay on 3.5.0.
+- Error messages also hide app header values from 4 characters (was 8), with and without their scheme
+- An OpenAI-style `baseURL` with `user@host` is refused
+
 ## [3.5.0] - 2026-12-26
 
 ### Added
@@ -83,7 +99,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `RAGProvider` — retrieval-augmented generation interface
 - `MemoryManager` — conversation context management contract
 
-[Unreleased]: https://github.com/Syzygy-Hub/syzygy-ai-ios/compare/3.5.0...HEAD
+[Unreleased]: https://github.com/Syzygy-Hub/syzygy-ai-ios/compare/3.5.7...HEAD
+[3.5.7]: https://github.com/Syzygy-Hub/syzygy-ai-ios/compare/3.5.0...3.5.7
 [3.5.0]: https://github.com/Syzygy-Hub/syzygy-ai-ios/compare/3.0.0...3.5.0
 [3.0.0]: https://github.com/Syzygy-Hub/syzygy-ai-ios/compare/1.1.0...3.0.0
 [1.1.0]: https://github.com/Syzygy-Hub/syzygy-ai-ios/compare/1.0.0...1.1.0

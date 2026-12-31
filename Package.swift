@@ -4,14 +4,14 @@ import PackageDescription
 let package = Package(
     name: "SyzygyAI",
     platforms: [
-        .iOS(.v16),
+        .iOS(.v17),
         .macOS(.v13)
     ],
     products: [
         .library(name: "SyzygyAI", targets: ["SyzygyAI"])
     ],
     dependencies: [
-        .package(url: "https://github.com/Syzygy-Hub/syzygy-foundation-ios.git", from: "3.5.0")
+        .package(url: "https://github.com/Syzygy-Hub/syzygy-foundation-ios.git", from: "3.5.7")
     ],
     targets: [
         .target(
